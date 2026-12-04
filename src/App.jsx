@@ -1,23 +1,58 @@
-import { Link } from 'react-router-dom'
 import './App.css'
 import './index.css'
 import { useEffect, useState } from 'react'
 import SplashScreen from './components/SplashScreen';
-import { AnimatePresence } from "framer-motion";
 import { Analytics } from "@vercel/analytics/react"
 
-export default function App() {
+function calcularFolgas(dataBaseISO) {
+  if (!dataBaseISO) return [];
 
-  // Verifica se o ano mudou ANTES de criar os estados
-  const anoAtual = new Date().getFullYear();
-  const anoSalvo = localStorage.getItem("anoFolgas");
+  const [ano, mes, dia] = dataBaseISO.split("-").map(Number);
 
-  if (anoSalvo && Number(anoSalvo) !== anoAtual) {
-    localStorage.removeItem("folgas");
-    localStorage.removeItem("dia1");
-    localStorage.removeItem("dia2");
-    localStorage.removeItem("anoFolgas");
+  // Recupera a data original da escala
+  const dataBase = new Date(ano, mes - 1, dia);
+
+  const hoje = new Date();
+  const anoAtual = hoje.getFullYear();
+
+  // Primeira folga: 3 dias após a segunda data informada
+  let inicio = new Date(dataBase);
+  inicio.setDate(inicio.getDate() + 3);
+
+  // Primeiro dia do mês atual
+  const primeiroDiaMesAtual = new Date(
+    anoAtual,
+    hoje.getMonth(),
+    1
+  );
+
+  // Avança no ciclo de 4 dias até chegar ao mês atual
+  while (inicio < primeiroDiaMesAtual) {
+    inicio.setDate(inicio.getDate() + 4);
   }
+
+  const pares = [];
+
+  // Gera as folgas até o final do ano atual
+  while (inicio.getFullYear() === anoAtual) {
+    const fim = new Date(inicio);
+    fim.setDate(fim.getDate() + 1);
+
+    pares.push(
+      `${String(inicio.getDate()).padStart(2, "0")}/${String(
+        inicio.getMonth() + 1
+      ).padStart(2, "0")} - ${String(fim.getDate()).padStart(2, "0")}/${String(
+        fim.getMonth() + 1
+      ).padStart(2, "0")}`
+    );
+
+    inicio.setDate(inicio.getDate() + 4);
+  }
+
+  return pares;
+}
+
+export default function App() {
 
   const [dia1, setDia1] = useState(() =>
     localStorage.getItem("dia1") || ""
@@ -28,8 +63,9 @@ export default function App() {
   );
 
   const [resultado, setResultado] = useState(() => {
-    const folgasSalvas = localStorage.getItem("folgas");
-    return folgasSalvas ? JSON.parse(folgasSalvas) : [];
+    const dataBase = localStorage.getItem("dataBaseFolgas");
+
+    return dataBase ? calcularFolgas(dataBase) : [];
   });
 
   function gerarDatas() {
@@ -43,6 +79,20 @@ export default function App() {
     const data1 = new Date(anoAtual, m1 - 1, d1);
     const data2 = new Date(anoAtual, m2 - 1, d2);
 
+    // Validação das datas
+    const data1Valida =
+      data1.getDate() === d1 &&
+      data1.getMonth() === m1 - 1;
+
+    const data2Valida =
+      data2.getDate() === d2 &&
+      data2.getMonth() === m2 - 1;
+
+    if (!data1Valida || !data2Valida) {
+      alert("Informe datas válidas.");
+      return;
+    }
+
     const diffEmDias =
       (data2 - data1) / (1000 * 60 * 60 * 24);
 
@@ -51,47 +101,23 @@ export default function App() {
       return;
     }
 
-    let pares = [];
+    // Salva a segunda data como referência da escala
+    const dataBaseISO = [
+      anoAtual,
+      String(m2).padStart(2, "0"),
+      String(d2).padStart(2, "0")
+    ].join("-");
 
-    let inicio = new Date(data2);
-    inicio.setDate(inicio.getDate() + 3);
-
-    const hoje = new Date();
-
-    // Pula todas as folgas dos meses anteriores ao mês atual
-    while (
-      inicio.getFullYear() === hoje.getFullYear() &&
-      inicio.getMonth() < hoje.getMonth()
-    ) {
-      inicio.setDate(inicio.getDate() + 4);
-    }
-
-    // Esse while continua igual
-    while (inicio.getFullYear() === anoAtual) {
-      let fim = new Date(inicio);
-      fim.setDate(fim.getDate() + 1);
-
-      pares.push(
-        `${String(inicio.getDate()).padStart(2, "0")}/${String(
-          inicio.getMonth() + 1
-        ).padStart(2, "0")} - ${String(fim.getDate()).padStart(2, "0")}/${String(
-          fim.getMonth() + 1
-        ).padStart(2, "0")}`
-      );
-
-      inicio.setDate(inicio.getDate() + 4);
-
-      if (inicio.getFullYear() !== anoAtual) {
-        break;
-      }
-    }
+    // Calcula as folgas
+    const pares = calcularFolgas(dataBaseISO);
 
     setResultado(pares);
 
+    // Salva os dados
+    localStorage.setItem("dataBaseFolgas", dataBaseISO);
     localStorage.setItem("folgas", JSON.stringify(pares));
     localStorage.setItem("dia1", dia1);
     localStorage.setItem("dia2", dia2);
-    localStorage.setItem("anoFolgas", anoAtual.toString());
   }
 
   function limparDados() {
@@ -99,6 +125,7 @@ export default function App() {
     localStorage.removeItem("dia1");
     localStorage.removeItem("dia2");
     localStorage.removeItem("anoFolgas");
+    localStorage.removeItem("dataBaseFolgas");
 
     setResultado([]);
     setDia1("");
@@ -146,18 +173,7 @@ export default function App() {
   return (
 
     <>
-      {loading && <SplashScreen />}
-
-      <AnimatePresence>
-
-        {!loading && (
-          <motion
-            initial={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.5 }}
-            className="inset-0 bg-[#121212]"
-          >
-
+        {!loading && 
             <div className='w-full min-h-screen py-8 flex justify-center bg-[#BB3BEE] overflow-x-hidden'>
               <div className="bg-[#BB3BEE] rounded-xl p-8 w-full max-w-lg overflow-x-hidden">
                 <h1 className="text-2xl uppercase text-white font-bold mb-8 text-center">
@@ -233,9 +249,7 @@ export default function App() {
                 </button>
               </div>
             </div>
-          </motion>
-        )}
-      </AnimatePresence>
+        }
       <Analytics/>
     </>
   )
